@@ -1,4 +1,4 @@
-# PSX Personal Investment System
+﻿# PSX Personal Investment System
 
 A personal dashboard for the Pakistan Stock Exchange (PSX) with theme-based screening
 (Aggressive / Defensive / Export), shariah-compliance markers (KMI All-Share index),
@@ -28,5 +28,3 @@ during market hours (9:30-15:30 PKT, Mon-Fri) and EOD otherwise. Cached 15 min.
 ## Your holdings seed
 Watchlist is pre-seeded with: PPL, SYS, CENI, INDU, SCBP, HUBC.
 Add actual quantities via Portfolio tab.
-PYEOF
-echo done
