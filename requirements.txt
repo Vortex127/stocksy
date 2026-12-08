@@ -1,0 +1,5 @@
+psxdata
+fastapi
+uvicorn
+pandas
+numpy

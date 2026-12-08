@@ -1,0 +1,16 @@
+# runtime data (local only)
+data_cache/
+psx.db
+
+# python
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# secrets / env
+.env
+
+# editor
+.vscode/
+.idea/

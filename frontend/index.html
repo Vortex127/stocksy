@@ -1,0 +1,626 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>PSX Personal Investment System</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+<meta http-equiv="Pragma" content="no-cache">
+<meta http-equiv="Expires" content="0">
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<style>
+:root{--bg:#0f172a;--card:#1e293b;--muted:#94a3b8;--text:#e2e8f0;--accent:#38bdf8;--green:#22c55e;--red:#ef4444;--amber:#f59e0b;--border:#334155}
+*{box-sizing:border-box}
+body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--text)}
+header{display:flex;align-items:center;justify-content:space-between;padding:14px 20px;border-bottom:1px solid var(--border);background:#0b1220;position:sticky;top:0;z-index:10}
+header h1{margin:0;font-size:18px}
+.badge{padding:4px 10px;border-radius:999px;font-size:12px;font-weight:600}
+.badge.open{background:#14532d;color:#86efac}
+.badge.closed{background:#451a03;color:#fdba74}
+nav{display:flex;gap:6px;padding:10px 20px;border-bottom:1px solid var(--border);background:#0b1220;flex-wrap:wrap}
+nav button{background:transparent;border:1px solid var(--border);color:var(--text);padding:6px 14px;border-radius:6px;cursor:pointer;font-size:13px}
+nav button.active{background:var(--accent);color:#0f172a;border-color:var(--accent);font-weight:600}
+main{padding:20px;max-width:1400px;margin:0 auto}
+.card{background:var(--card);border:1px solid var(--border);border-radius:10px;padding:16px;margin-bottom:16px}
+.card h2{margin:0 0 12px;font-size:15px;color:var(--accent)}
+.grid{display:grid;gap:12px}
+.grid.cols4{grid-template-columns:repeat(auto-fit,minmax(180px,1fr))}
+.grid.cols2{grid-template-columns:repeat(auto-fit,minmax(320px,1fr))}
+.stat{background:#0f172a;border:1px solid var(--border);border-radius:8px;padding:12px}
+.stat .label{font-size:11px;color:var(--muted);text-transform:uppercase}
+.stat .value{font-size:22px;font-weight:700;margin-top:4px}
+.stat .sub{font-size:11px;color:var(--muted);margin-top:2px}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th,td{padding:8px 6px;border-bottom:1px solid var(--border);text-align:left}
+th{color:var(--muted);font-weight:600;font-size:11px;text-transform:uppercase}
+tr:hover{background:#273449;cursor:pointer}
+.pos{color:var(--green)} .neg{color:var(--red)}
+.badge-shariah{background:#14532d;color:#86efac;padding:2px 6px;border-radius:4px;font-size:10px}
+.badge-theme{padding:2px 6px;border-radius:4px;font-size:10px}
+.t-Aggressive{background:#7c2d12;color:#fed7aa}
+.t-Defensive{background:#1e3a8a;color:#bfdbfe}
+.t-Export{background:#14532d;color:#bbf7d0}
+.rec{font-weight:600}
+.rec.StrongBuy{color:#22c55e} .rec.Buy{color:#86efac} .rec.Hold{color:#f59e0b} .rec.Sell{color:#fca5a5} .rec.StrongSell{color:#ef4444}
+input,select{background:#0f172a;color:var(--text);border:1px solid var(--border);padding:6px 8px;border-radius:6px;font-size:13px}
+button.primary{background:var(--accent);color:#0f172a;border:none;padding:6px 12px;border-radius:6px;cursor:pointer;font-weight:600}
+button.danger{background:var(--red);color:#fff;border:none;padding:4px 8px;border-radius:4px;cursor:pointer;font-size:11px}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:10px}
+.hidden{display:none}
+.chartbox{height:320px}
+.small{font-size:11px;color:var(--muted)}
+.kv{display:grid;grid-template-columns:140px 1fr;gap:4px 10px;font-size:13px}
+.kv div:nth-child(odd){color:var(--muted)}
+.reasons li{margin:2px 0;font-size:12px}
+</style>
+</head>
+<body>
+<header>
+  <h1>📈 PSX Personal Investment System</h1>
+  <div style="display:flex;gap:10px;align-items:center">
+    <span id="marketBadge" class="badge closed">checking...</span>
+    <button class="primary" onclick="refreshAll()">Refresh data</button>
+  </div>
+</header>
+<nav>
+  <button class="active" onclick="showTab('dashboard')">Dashboard</button>
+  <button onclick="showTab('screener')">Screener</button>
+  <button onclick="showTab('stock')">Stock Detail</button>
+  <button onclick="showTab('portfolio')">Portfolio</button>
+  <button onclick="showTab('themes')">Themes & Sectors</button>
+  <button onclick="showTab('shariah')">Shariah Screener</button>
+  <button onclick="showTab('pricing')">Pricing / Limit Orders</button>
+</nav>
+<main>
+<!-- DASHBOARD -->
+<section id="tab-dashboard">
+  <div class="grid cols4" id="dashStats"></div>
+  <div class="grid cols2" style="margin-top:12px">
+    <div class="card"><h2>Top Buy Candidates (by score)</h2><div id="topBuys"></div></div>
+    <div class="card"><h2>Top Sells / Avoid</h2><div id="topSells"></div></div>
+  </div>
+  <div class="card"><h2>Theme Performance (avg 1Y %)</h2><canvas id="themeChart" class="chartbox"></canvas></div>
+  <div class="card"><h2>Shariah vs Non-Shariah by Theme</h2><div id="shariahTable"></div></div>
+</section>
+
+<!-- SCREENER -->
+<section id="tab-screener" class="hidden">
+  <div class="card">
+    <div class="row">
+      <select id="fTheme"><option value="">All themes</option><option>Aggressive</option><option>Defensive</option><option>Export</option></select>
+      <label><input type="checkbox" id="fShariah"> Shariah only</label>
+      <input id="fSector" placeholder="sector contains..." style="width:160px">
+      <input id="fMinPE" type="number" placeholder="min PE" style="width:80px">
+      <input id="fMinDY" type="number" placeholder="min div%" style="width:80px">
+      <input id="fMinScore" type="number" placeholder="min score" style="width:90px">
+      <select id="fSort">
+        <option value="score">Sort: score</option>
+        <option value="change_1y_pct">Sort: 1Y %</option>
+        <option value="pe_ratio">Sort: PE</option>
+        <option value="dividend_yield">Sort: div%</option>
+        <option value="change_pct">Sort: today%</option>
+      </select>
+      <button class="primary" onclick="loadScreener()">Apply</button>
+      <span class="small" id="scrCount"></span>
+    </div>
+    <div style="max-height:600px;overflow:auto">
+      <table id="scrTable"><thead><tr>
+        <th>Symbol</th><th>Sector</th><th>Theme</th><th>Shariah</th><th>Price</th><th>Today%</th><th>1Y%</th><th>PE</th><th>Div%</th><th>Score</th><th>Rec</th>
+      </tr></thead><tbody></tbody></table>
+    </div>
+    <div class="row" style="margin-top:8px">
+      <button onclick="scrPrev()">◀ Prev</button>
+      <span class="small" id="scrPageInfo"></span>
+      <button onclick="scrNext()">Next ▶</button>
+      <select id="scrPageSize" onchange="scrPage=0; renderScreener()">
+        <option value="50">50 / page</option>
+        <option value="100">100 / page</option>
+        <option value="200">200 / page</option>
+      </select>
+    </div>
+  </div>
+</section>
+
+<!-- STOCK -->
+<section id="tab-stock" class="hidden">
+  <div class="card">
+    <div class="row">
+      <input id="stockInput" placeholder="Symbol e.g. LUCK" style="width:140px">
+      <button class="primary" onclick="loadStock()">Analyze</button>
+      <button onclick="addToWatch()">+ Watchlist</button>
+      <button onclick="goPricing()">Limit-order plan</button>
+    </div>
+    <div id="stockDetail"></div>
+  </div>
+</section>
+
+<!-- PORTFOLIO -->
+<section id="tab-portfolio" class="hidden">
+  <div class="grid cols2">
+    <div class="card">
+      <h2>Add Holding</h2>
+      <div class="row">
+        <input id="pSym" placeholder="Symbol" style="width:100px">
+        <input id="pQty" type="number" placeholder="Qty" style="width:90px">
+        <input id="pPrice" type="number" placeholder="Buy price" style="width:100px">
+        <input id="pDate" type="date" style="width:140px">
+        <input id="pNotes" placeholder="notes" style="width:140px">
+        <button class="primary" onclick="addHolding()">Add</button>
+      </div>
+    </div>
+    <div class="card">
+      <h2>Summary</h2>
+      <div id="portSummary" class="kv"></div>
+    </div>
+  </div>
+  <div class="card"><h2>Holdings</h2><div style="overflow:auto"><table id="portTable"><thead><tr>
+    <th>Symbol</th><th>Qty</th><th>Buy</th><th>Current</th><th>Value</th><th>Cost</th><th>P&L</th><th>P&L%</th><th>Theme</th><th>Shariah</th><th></th>
+  </tr></thead><tbody></tbody></table></div></div>
+  <div class="grid cols2">
+    <div class="card"><h2>Allocation by Theme</h2><canvas id="allocChart" class="chartbox"></canvas></div>
+    <div class="card"><h2>Rebalancing vs Target (40/35/25)</h2><div id="rebalance"></div></div>
+  </div>
+</section>
+
+<!-- THEMES -->
+<section id="tab-themes" class="hidden">
+  <div class="card"><h2>Theme Summary</h2><div id="themeTable"></div></div>
+  <div class="card"><h2>Sectors</h2><div style="max-height:500px;overflow:auto" id="sectorTable"></div></div>
+</section>
+
+<!-- SHARIAH -->
+<section id="tab-shariah" class="hidden">
+  <div class="card">
+    <h2>Shariah-Compliant Screener (KMI All-Share)</h2>
+    <p class="small">Only stocks that are members of the PSX KMI All-Share index (shariah-compliant) are shown.</p>
+    <div class="row">
+      <select id="shTheme"><option value="">All themes</option><option>Aggressive</option><option>Defensive</option><option>Export</option></select>
+      <input id="shSector" placeholder="sector contains..." style="width:160px">
+      <input id="shMinScore" type="number" placeholder="min score" style="width:90px">
+      <select id="shSort">
+        <option value="score">Sort: score</option>
+        <option value="change_1y_pct">Sort: 1Y %</option>
+        <option value="pe_ratio">Sort: PE</option>
+        <option value="dividend_yield">Sort: div%</option>
+      </select>
+      <button class="primary" onclick="loadShariah()">Apply</button>
+      <span class="small" id="shCount"></span>
+    </div>
+    <div style="max-height:600px;overflow:auto">
+      <table id="shTable"><thead><tr>
+        <th>Symbol</th><th>Sector</th><th>Theme</th><th>Price</th><th>Today%</th><th>1Y%</th><th>PE</th><th>Div%</th><th>Score</th><th>Rec</th>
+      </tr></thead><tbody></tbody></table>
+    </div>
+  </div>
+</section>
+
+<!-- PRICING -->
+<section id="tab-pricing" class="hidden">
+  <div class="card">
+    <h2>Limit-Order Pricing Recommendation</h2>
+    <p class="small">Suggests entry (limit buy), stop-loss and take-profit (limit sell) prices plus tranche plan. Not financial advice.</p>
+    <div class="row">
+      <input id="prSym" placeholder="Symbol e.g. LUCK" style="width:140px">
+      <button class="primary" onclick="loadPricing()">Analyze</button>
+    </div>
+    <div id="prDetail"></div>
+  </div>
+</section>
+</main>
+
+<script>
+const API = '';
+let screenerData = null;
+let currentStock = null;
+let allocChart = null, themeChart = null;
+let scrPage = 0;
+let scrFiltered = [];
+
+function showTab(name){
+  document.querySelectorAll('section').forEach(s=>s.classList.add('hidden'));
+  document.getElementById('tab-'+name).classList.remove('hidden');
+  document.querySelectorAll('nav button').forEach(b=>b.classList.remove('active'));
+  event.target.classList.add('active');
+  if(name==='dashboard') loadDashboard();
+  if(name==='screener' && !screenerData) loadScreener();
+  if(name==='portfolio') loadPortfolio();
+  if(name==='themes'){ loadThemes(); loadSectors(); }
+  if(name==='shariah') loadShariah();
+  if(name==='pricing') {}
+}
+
+async function api(path, opts){ const r = await fetch(API+path, opts); if(!r.ok){ throw new Error(await r.text()); } return r.json(); }
+
+async function refreshAll(){
+  screenerData=null;
+  await loadScreener(true);
+  loadDashboard();
+}
+
+async function loadMarket(){
+  try{
+    const m = await api('/api/market');
+    const b = document.getElementById('marketBadge');
+    b.textContent = m.label;
+    b.className = 'badge ' + (m.is_open?'open':'closed');
+  }catch(e){ console.error(e); }
+}
+loadMarket(); setInterval(loadMarket, 60000);
+
+function fmt(n,d=2){ if(n==null||isNaN(n)) return '-'; return Number(n).toFixed(d); }
+function cls(n){ return n>=0?'pos':'neg'; }
+
+async function loadScreener(force=false){
+  const url = '/api/screener'+(force?'?force=true':'');
+  const data = await api(url);
+  screenerData = data.rows;
+  scrPage = 0;
+  renderScreener();
+  loadDashboardFromData();
+}
+
+function getFilters(){
+  return {
+    theme: document.getElementById('fTheme').value,
+    shariah: document.getElementById('fShariah').checked,
+    sector: document.getElementById('fSector').value.trim().toLowerCase(),
+    minPE: parseFloat(document.getElementById('fMinPE').value)||0,
+    minDY: parseFloat(document.getElementById('fMinDY').value)||0,
+    minScore: parseFloat(document.getElementById('fMinScore').value)||0,
+    sort: document.getElementById('fSort').value,
+  };
+}
+
+function renderScreener(){
+  if(!screenerData) return;
+  const f = getFilters();
+  let rows = screenerData.filter(r=>{
+    if(f.theme && r.theme!==f.theme) return false;
+    if(f.shariah && !r.shariah) return false;
+    if(f.sector && !r.sector.toLowerCase().includes(f.sector)) return false;
+    if(f.minPE && !(r.pe_ratio>=f.minPE)) return false;
+    if(f.minDY && !(r.dividend_yield>=f.minDY)) return false;
+    if(f.minScore && !(r.score>=f.minScore)) return false;
+    return true;
+  });
+  rows.sort((a,b)=> (b[f.sort]||0)-(a[f.sort]||0));
+  scrFiltered = rows;
+  const pageSize = parseInt(document.getElementById('scrPageSize').value)||50;
+  const totalPages = Math.max(1, Math.ceil(rows.length/pageSize));
+  if(scrPage >= totalPages) scrPage = totalPages-1;
+  if(scrPage < 0) scrPage = 0;
+  const start = scrPage*pageSize;
+  const pageRows = rows.slice(start, start+pageSize);
+  const tb = document.querySelector('#scrTable tbody');
+  tb.innerHTML = pageRows.map(r=>`
+    <tr onclick="openStock('${r.symbol}')">
+      <td><b>${r.symbol}</b></td>
+      <td>${r.sector}</td>
+      <td><span class="badge-theme t-${r.theme}">${r.theme}</span></td>
+      <td>${r.shariah?'<span class="badge-shariah">Shariah</span>':'-'}</td>
+      <td>${fmt(r.price)}</td>
+      <td class="${cls(r.change_pct)}">${fmt(r.change_pct)}%</td>
+      <td class="${cls(r.change_1y_pct)}">${fmt(r.change_1y_pct)}%</td>
+      <td>${fmt(r.pe_ratio)}</td>
+      <td>${fmt(r.dividend_yield)}%</td>
+      <td><b>${r.score}</b></td>
+      <td class="rec ${r.recommendation.replace(' ','')}">${r.recommendation}</td>
+    </tr>`).join('');
+  document.getElementById('scrCount').textContent = rows.length + ' stocks';
+  document.getElementById('scrPageInfo').textContent = 'Page '+(scrPage+1)+' / '+totalPages+'  (showing '+pageRows.length+')';
+}
+function scrPrev(){ if(scrPage>0){ scrPage--; renderScreener(); } }
+function scrNext(){ const pageSize=parseInt(document.getElementById('scrPageSize').value)||50; const totalPages=Math.ceil(scrFiltered.length/pageSize); if(scrPage<totalPages-1){ scrPage++; renderScreener(); } }
+
+function openStock(sym){
+  document.getElementById('stockInput').value = sym;
+  showTabByName('stock');
+  loadStock();
+}
+function showTabByName(name){
+  document.querySelectorAll('section').forEach(s=>s.classList.add('hidden'));
+  document.getElementById('tab-'+name).classList.remove('hidden');
+  document.querySelectorAll('nav button').forEach(b=>b.classList.remove('active'));
+}
+
+async function loadStock(){
+  const sym = document.getElementById('stockInput').value.trim().toUpperCase();
+  if(!sym) return;
+  const d = document.getElementById('stockDetail');
+  d.innerHTML = 'Loading...';
+  try{
+    const data = await api('/api/stock/'+sym);
+    currentStock = data;
+    const s = data.snapshot;
+    const ind = data.indicators||{};
+    let html = `<div class="grid cols2">
+      <div class="card"><h2>${sym} — ${s.sector||''}</h2>
+        <div class="kv">
+          <div>Theme</div><div><span class="badge-theme t-${s.theme}">${s.theme}</span></div>
+          <div>Shariah</div><div>${s.shariah?'<span class="badge-shariah">Shariah-compliant</span>':'Not in KMI list'}</div>
+          <div>Price</div><div>${fmt(s.price)}</div>
+          <div>Today %</div><div class="${cls(s.change_pct)}">${fmt(s.change_pct)}%</div>
+          <div>1Y %</div><div class="${cls(s.change_1y_pct)}">${fmt(s.change_1y_pct)}%</div>
+          <div>PE</div><div>${fmt(s.pe_ratio)}</div>
+          <div>Div yield</div><div>${fmt(s.dividend_yield)}%</div>
+          <div>Avg vol 30d</div><div>${s.volume_avg_30d||'-'}</div>
+        </div>
+      </div>
+      <div class="card"><h2>Score: ${data.score} — <span class="rec ${data.recommendation.replace(' ','')}">${data.recommendation}</span></h2>
+        <ul class="reasons">${(data.reasons||[]).map(r=>'<li>'+r+'</li>').join('')}</ul>
+      </div>
+    </div>`;
+    // indicators
+    html += `<div class="card"><h2>Technical Indicators</h2><div class="kv">
+      <div>SMA20</div><div>${fmt(ind.sma20)}</div>
+      <div>SMA50</div><div>${fmt(ind.sma50)}</div>
+      <div>SMA200</div><div>${fmt(ind.sma200)}</div>
+      <div>RSI14</div><div>${fmt(ind.rsi)}</div>
+      <div>Volatility</div><div>${fmt(ind.volatility_pct)}%</div>
+      <div>Max drawdown</div><div>${fmt(ind.max_drawdown_pct)}%</div>
+      <div>1M mom</div><div class="${cls(ind.mom_1m_pct)}">${fmt(ind.mom_1m_pct)}%</div>
+      <div>3M mom</div><div class="${cls(ind.mom_3m_pct)}">${fmt(ind.mom_3m_pct)}%</div>
+      <div>6M mom</div><div class="${cls(ind.mom_6m_pct)}">${fmt(ind.mom_6m_pct)}%</div>
+      <div>12M mom</div><div class="${cls(ind.mom_12m_pct)}">${fmt(ind.mom_12m_pct)}%</div>
+      <div>52W high</div><div>${fmt(ind.high_52w)}</div>
+      <div>52W low</div><div>${fmt(ind.low_52w)}</div>
+      <div>Pos vs 52W high</div><div>${fmt(ind.pos_vs_52w_high_pct)}%</div>
+      <div>Regime</div><div>${ind.regime||'-'}</div>
+      <div>Last bar</div><div>${ind.last_date||'-'}</div>
+    </div></div>`;
+    // chart
+    html += `<div class="card"><h2>Price (2Y) with SMAs</h2><canvas id="priceChart" class="chartbox"></canvas></div>`;
+    // add to portfolio form quick
+    html += `<div class="card"><h2>Quick add to portfolio</h2>
+      <div class="row">
+        <input id="qQty" type="number" placeholder="Qty" style="width:90px">
+        <input id="qPrice" type="number" placeholder="Buy price (default current)" style="width:140px">
+        <input id="qDate" type="date" style="width:140px">
+        <button class="primary" onclick="quickAdd('${sym}')">Add holding</button>
+      </div></div>`;
+    d.innerHTML = html;
+    // draw chart
+    setTimeout(()=>drawPriceChart(data.history), 50);
+  }catch(e){ d.innerHTML = 'Error: '+e.message; }
+}
+
+function drawPriceChart(hist){
+  if(!hist||!hist.length) return;
+  const labels = hist.map(h=>h.date);
+  const closes = hist.map(h=>h.close);
+  // compute sma arrays aligned
+  function smaArr(arr,n){ const out=[]; for(let i=0;i<arr.length;i++){ if(i+1<n){out.push(null);continue;} const sl=arr.slice(i+1-n,i+1); out.push(sl.reduce((a,b)=>a+b,0)/n);} return out; }
+  const sma50 = smaArr(closes,50);
+  const sma200 = smaArr(closes,200);
+  const ctx = document.getElementById('priceChart');
+  if(!ctx) return;
+  if(window._pc) window._pc.destroy();
+  window._pc = new Chart(ctx,{type:'line',data:{labels,datasets:[
+    {label:'Close',data:closes,borderColor:'#38bdf8',pointRadius:0,tension:.1},
+    {label:'SMA50',data:sma50,borderColor:'#f59e0b',pointRadius:0,tension:.1},
+    {label:'SMA200',data:sma200,borderColor:'#ef4444',pointRadius:0,tension:.1},
+  ]},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{labels:{color:'#e2e8f0'}}},scales:{x:{ticks:{color:'#94a3b8',maxTicksLimit:12}},y:{ticks:{color:'#94a3b8'}}}}});
+}
+
+async function quickAdd(sym){
+  const qty = parseFloat(document.getElementById('qQty').value);
+  const price = parseFloat(document.getElementById('qPrice').value) || (currentStock?currentStock.snapshot.price:0);
+  const date = document.getElementById('qDate').value;
+  if(!qty||!price){ alert('qty and price required'); return; }
+  await api('/api/portfolio',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({symbol:sym,qty, buy_price:price, buy_date:date})});
+  alert('Added');
+}
+
+async function addToWatch(){
+  const sym = document.getElementById('stockInput').value.trim().toUpperCase();
+  if(!sym) return;
+  await api('/api/watchlist/'+sym,{method:'POST'});
+  alert('Added to watchlist');
+}
+function goPricing(){
+  const sym = document.getElementById('stockInput').value.trim().toUpperCase();
+  if(!sym) return;
+  document.getElementById('prSym').value = sym;
+  showTabByName('pricing');
+  loadPricing();
+}
+
+// DASHBOARD
+async function loadDashboard(){
+  if(!screenerData){ try{ await loadScreener(); }catch(e){ console.error(e); return;} }
+  loadDashboardFromData();
+}
+function loadDashboardFromData(){
+  if(!screenerData) return;
+  const rows = screenerData;
+  const total = rows.length;
+  const shariah = rows.filter(r=>r.shariah).length;
+  const avgScore = (rows.reduce((a,r)=>a+r.score,0)/total).toFixed(1);
+  const buys = [...rows].sort((a,b)=>b.score-a.score).slice(0,10);
+  const sells = [...rows].sort((a,b)=>a.score-b.score).slice(0,10);
+  document.getElementById('dashStats').innerHTML = `
+    <div class="stat"><div class="label">Universe</div><div class="value">${total}</div><div class="sub">PSX equities</div></div>
+    <div class="stat"><div class="label">Shariah-compliant</div><div class="value">${shariah}</div><div class="sub">${(shariah/total*100).toFixed(0)}% of universe</div></div>
+    <div class="stat"><div class="label">Avg score</div><div class="value">${avgScore}</div><div class="sub">market-wide</div></div>
+    <div class="stat"><div class="label">Strong buys</div><div class="value">${rows.filter(r=>r.score>=75).length}</div><div class="sub">score ≥ 75</div></div>`;
+  // top buys table
+  function miniTable(list){
+    return `<table><thead><tr><th>Symbol</th><th>Theme</th><th>Shariah</th><th>Price</th><th>1Y%</th><th>Score</th><th>Rec</th></tr></thead><tbody>`+
+      list.map(r=>`<tr onclick="openStock('${r.symbol}')"><td><b>${r.symbol}</b></td><td><span class="badge-theme t-${r.theme}">${r.theme}</span></td><td>${r.shariah?'✓':'-'}</td><td>${fmt(r.price)}</td><td class="${cls(r.change_1y_pct)}">${fmt(r.change_1y_pct)}%</td><td><b>${r.score}</b></td><td class="rec ${r.recommendation.replace(' ','')}">${r.recommendation}</td></tr>`).join('')+`</tbody></table>`;
+  }
+  document.getElementById('topBuys').innerHTML = miniTable(buys);
+  document.getElementById('topSells').innerHTML = miniTable(sells);
+  // theme chart
+  const themes = {};
+  rows.forEach(r=>{
+    if(!themes[r.theme]) themes[r.theme]={sum:0,n:0};
+    const v = Math.max(-100, Math.min(100, r.change_1y_pct||0));
+    themes[r.theme].sum+=v; themes[r.theme].n++;
+  });
+  const tLabels = Object.keys(themes);
+  const tVals = tLabels.map(t=> themes[t].sum/themes[t].n);
+  const ctx = document.getElementById('themeChart');
+  if(themeChart) themeChart.destroy();
+  themeChart = new Chart(ctx,{type:'bar',data:{labels:tLabels,datasets:[{label:'Avg 1Y %',data:tVals,backgroundColor:['#7c2d12','#1e3a8a','#14532d']}]},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false}},scales:{x:{ticks:{color:'#e2e8f0'}},y:{ticks:{color:'#94a3b8'}}}}});
+  // shariah table
+  const byTheme = {};
+  rows.forEach(r=>{ if(!byTheme[r.theme]) byTheme[r.theme]={total:0,sh:0}; byTheme[r.theme].total++; if(r.shariah) byTheme[r.theme].sh++; });
+  document.getElementById('shariahTable').innerHTML = `<table><thead><tr><th>Theme</th><th>Total</th><th>Shariah</th><th>% Shariah</th></tr></thead><tbody>`+
+    Object.keys(byTheme).map(t=>`<tr><td>${t}</td><td>${byTheme[t].total}</td><td>${byTheme[t].sh}</td><td>${(byTheme[t].sh/byTheme[t].total*100).toFixed(0)}%</td></tr>`).join('')+`</tbody></table>`;
+}
+
+async function loadThemes(){
+  const d = await api('/api/themes');
+  const el = document.getElementById('themeTable');
+  el.innerHTML = `<table><thead><tr><th>Theme</th><th>Count</th><th>Shariah</th><th>Avg PE</th><th>Avg 1Y%</th><th>Avg Score</th></tr></thead><tbody>`+
+    d.themes.map(t=>`<tr><td>${t.theme}</td><td>${t.count}</td><td>${t.shariah_count}</td><td>${fmt(t.avg_pe)}</td><td class="${cls(t.avg_change_1y_pct)}">${fmt(t.avg_change_1y_pct)}%</td><td><b>${t.avg_score}</b></td></tr>`).join('')+`</tbody></table>`;
+}
+async function loadSectors(){
+  const d = await api('/api/sectors');
+  const el = document.getElementById('sectorTable');
+  el.innerHTML = `<table><thead><tr><th>Sector</th><th>Theme</th><th>Count</th><th>Shariah</th></tr></thead><tbody>`+
+    d.sectors.map(s=>`<tr><td>${s.sector}</td><td><span class="badge-theme t-${s.theme}">${s.theme}</span></td><td>${s.count}</td><td>${s.shariah}</td></tr>`).join('')+`</tbody></table>`;
+}
+
+async function loadPortfolio(){
+  const data = await api('/api/portfolio');
+  // summary
+  document.getElementById('portSummary').innerHTML = `
+    <div>Total value</div><div>${fmt(data.total_value)}</div>
+    <div>Total cost</div><div>${fmt(data.total_cost)}</div>
+    <div>P&L</div><div class="${cls(data.total_pnl)}">${fmt(data.total_pnl)} (${fmt(data.total_pnl_pct)}%)</div>
+    <div>Holdings</div><div>${data.holdings.length}</div>`;
+  const tb = document.querySelector('#portTable tbody');
+  tb.innerHTML = data.holdings.map(h=>`
+    <tr>
+      <td><b>${h.symbol}</b></td><td>${h.qty}</td><td>${fmt(h.buy_price)}</td><td>${fmt(h.current_price)}</td>
+      <td>${fmt(h.current_value)}</td><td>${fmt(h.cost_basis)}</td>
+      <td class="${cls(h.pnl)}">${fmt(h.pnl)}</td><td class="${cls(h.pnl_pct)}">${fmt(h.pnl_pct)}%</td>
+      <td>${h.theme||'-'}</td><td>${h.shariah?'✓':'-'}</td>
+      <td><button class="danger" onclick="delHolding(${h.id})">x</button></td>
+    </tr>`).join('');
+  // allocation chart
+  const alloc = await api('/api/portfolio/allocation');
+  const labels = Object.keys(alloc.by_theme);
+  const vals = labels.map(l=>alloc.by_theme[l]);
+  const ctx = document.getElementById('allocChart');
+  if(allocChart) allocChart.destroy();
+  allocChart = new Chart(ctx,{type:'doughnut',data:{labels,datasets:[{data:vals,backgroundColor:['#7c2d12','#1e3a8a','#14532d','#334155']}]},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{labels:{color:'#e2e8f0'}}}}});
+  // rebalance
+  const target = {Aggressive:40, Defensive:35, Export:25};
+  const total = alloc.total||1;
+  let html = `<table><thead><tr><th>Theme</th><th>Current %</th><th>Target %</th><th>Action</th></tr></thead><tbody>`;
+  for(const t of ['Aggressive','Defensive','Export']){
+    const cur = alloc.pct[t]||0;
+    const tg = target[t];
+    const diff = cur - tg;
+    const action = Math.abs(diff)<3?'OK':(diff>0?'Trim':'Add');
+    html += `<tr><td>${t}</td><td>${cur}%</td><td>${tg}%</td><td class="${action==='Add'?'pos':(action==='Trim'?'neg':'')}">${action} ${Math.abs(diff).toFixed(1)}%</td></tr>`;
+  }
+  html += `</tbody></table>`;
+  document.getElementById('rebalance').innerHTML = html;
+}
+
+async function addHolding(){
+  const sym = document.getElementById('pSym').value.trim().toUpperCase();
+  const qty = parseFloat(document.getElementById('pQty').value);
+  const price = parseFloat(document.getElementById('pPrice').value);
+  const date = document.getElementById('pDate').value;
+  const notes = document.getElementById('pNotes').value;
+  if(!sym||!qty||!price){ alert('symbol, qty, price required'); return; }
+  await api('/api/portfolio',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({symbol:sym,qty,buy_price:price,buy_date:date,notes})});
+  loadPortfolio();
+}
+async function delHolding(id){
+  if(!confirm('Delete holding?')) return;
+  await api('/api/portfolio/'+id,{method:'DELETE'});
+  loadPortfolio();
+}
+
+// SHARIAH
+let shariahData = null;
+async function loadShariah(){
+  if(!shariahData){
+    const data = await api('/api/screener?shariah=true');
+    shariahData = data.rows;
+  }
+  renderShariah();
+}
+function renderShariah(){
+  if(!shariahData) return;
+  const theme = document.getElementById('shTheme').value;
+  const sector = document.getElementById('shSector').value.trim().toLowerCase();
+  const minScore = parseFloat(document.getElementById('shMinScore').value)||0;
+  const sort = document.getElementById('shSort').value;
+  let rows = shariahData.filter(r=>{
+    if(theme && r.theme!==theme) return false;
+    if(sector && !r.sector.toLowerCase().includes(sector)) return false;
+    if(minScore && !(r.score>=minScore)) return false;
+    return true;
+  });
+  rows.sort((a,b)=> (b[sort]||0)-(a[sort]||0));
+  const tb = document.querySelector('#shTable tbody');
+  tb.innerHTML = rows.map(r=>`
+    <tr onclick="openStock('${r.symbol}')">
+      <td><b>${r.symbol}</b></td>
+      <td>${r.sector}</td>
+      <td><span class="badge-theme t-${r.theme}">${r.theme}</span></td>
+      <td>${fmt(r.price)}</td>
+      <td class="${cls(r.change_pct)}">${fmt(r.change_pct)}%</td>
+      <td class="${cls(r.change_1y_pct)}">${fmt(r.change_1y_pct)}%</td>
+      <td>${fmt(r.pe_ratio)}</td>
+      <td>${fmt(r.dividend_yield)}%</td>
+      <td><b>${r.score}</b></td>
+      <td class="rec ${r.recommendation.replace(' ','')}">${r.recommendation}</td>
+    </tr>`).join('');
+  document.getElementById('shCount').textContent = rows.length + ' shariah stocks';
+}
+
+// PRICING
+async function loadPricing(){
+  const sym = document.getElementById('prSym').value.trim().toUpperCase();
+  if(!sym) return;
+  const d = document.getElementById('prDetail');
+  d.innerHTML = 'Loading...';
+  try{
+    const p = await api('/api/pricing/'+sym);
+    if(p.error){ d.innerHTML = 'Error: '+p.error; return; }
+    let html = `<div class="grid cols2">
+      <div class="card"><h2>${p.symbol} — Current ${fmt(p.current_price)}</h2>
+        <div class="kv">
+          <div>Support</div><div>${fmt(p.support)}</div>
+          <div>Entry (limit buy)</div><div><b>${fmt(p.entry_limit)}</b></div>
+          <div>Stop loss</div><div class="neg">${fmt(p.stop_loss)}</div>
+          <div>Target 1</div><div class="pos">${fmt(p.target_1)}</div>
+          <div>Target 2</div><div class="pos">${fmt(p.target_2)}</div>
+          <div>Target 3</div><div class="pos">${fmt(p.target_3)}</div>
+          <div>Risk / Reward</div><div>${p.risk_reward}</div>
+          <div>Verdict</div><div><b>${p.verdict}</b></div>
+        </div>
+      </div>
+      <div class="card"><h2>Notes</h2><ul class="reasons">${(p.notes||[]).map(n=>'<li>'+n+'</li>').join('')}</ul></div>
+    </div>
+    <div class="grid cols2">
+      <div class="card"><h2>Buy tranches (limit buys)</h2>
+        <table><thead><tr><th>%</th><th>Limit price</th><th>Note</th></tr></thead><tbody>
+        ${p.buy_tranches.map(t=>`<tr><td>${t.pct}%</td><td>${fmt(t.price)}</td><td>${t.note}</td></tr>`).join('')}
+        </tbody></table>
+      </div>
+      <div class="card"><h2>Sell tranches (limit sells)</h2>
+        <table><thead><tr><th>%</th><th>Limit price</th><th>Note</th></tr></thead><tbody>
+        ${p.sell_tranches.map(t=>`<tr><td>${t.pct}%</td><td>${fmt(t.price)}</td><td>${t.note}</td></tr>`).join('')}
+        </tbody></table>
+      </div>
+    </div>`;
+    d.innerHTML = html;
+  }catch(e){ d.innerHTML = 'Error: '+e.message; }
+}
+
+// init
+(async function(){
+  try{ await loadScreener(); }catch(e){ console.error(e); }
+  loadDashboardFromData();
+})();
+</script>
+</body>
+</html>
